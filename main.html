@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Лабораторная работа №1 — Решение СЛАУ</title>
+    <style>
+        :root {
+            --bg: #1a1b26;
+            --surface: #24283b;
+            --text: #c0caf5;
+            --accent: #7aa2f7;
+            --dim: #565f89;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            margin: 0;
+            padding: 20px;
+            line-height: 1.5;
+            color: var(--text);
+            background-color: var(--bg);
+            min-height: 100vh;
+        }
+
+        #bgVideo {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: -2;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: rgba(26, 27, 38, 0.82);
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            color: var(--accent);
+            margin-bottom: 8px;
+        }
+
+        .sub {
+            color: var(--dim);
+            font-size: 0.9rem;
+            margin-bottom: 20px;
+        }
+
+        section {
+            background: var(--surface);
+            border-radius: 10px;
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 4px;
+            color: var(--dim);
+            font-size: 0.85rem;
+        }
+
+        input[type="number"],
+        input[type="file"],
+        select {
+            background: var(--bg);
+            border: 1px solid var(--dim);
+            color: var(--text);
+            padding: 8px 10px;
+            border-radius: 6px;
+            margin-bottom: 10px;
+        }
+
+        input[type="number"] {
+            width: 80px;
+        }
+
+        button {
+            background: var(--accent);
+            color: var(--bg);
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        button:hover {
+            filter: brightness(1.1);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .matrix-grid {
+            display: grid;
+            gap: 4px;
+            margin: 10px 0;
+            max-width: 100%;
+            overflow-x: auto;
+        }
+
+        .matrix-grid input {
+            width: 56px;
+            padding: 6px;
+            text-align: center;
+            background: var(--bg);
+            border: 1px solid var(--dim);
+            color: var(--text);
+            border-radius: 4px;
+        }
+
+        .matrix-row {
+            display: flex;
+            gap: 4px;
+            align-items: center;
+        }
+
+        .matrix-row span {
+            min-width: 20px;
+            color: var(--dim);
+        }
+
+        #out {
+            white-space: pre-wrap;
+            font-family: 'Consolas', monospace;
+            font-size: 0.9rem;
+            background: var(--bg);
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 12px;
+            min-height: 60px;
+        }
+
+        .err {
+            color: #f7768e;
+        }
+
+        .ok {
+            color: #9ece6a;
+        }
+
+        .row-label {
+            min-width: 28px;
+            text-align: right;
+        }
+    </style>
+</head>
+
+<body>
+    <video id="bgVideo" autoplay muted playsinline></video>
+    <h1>Лабораторная работа №1. Решение СЛАУ</h1>
+    <p class="sub">Ввод: с клавиатуры или из файла. Размерность n ≤ 20.</p>
+
+    <section>
+        <label>Способ ввода</label>
+        <label><input type="radio" name="inputType" value="keyboard" checked> С клавиатуры</label>
+        <label><input type="radio" name="inputType" value="file"> Из файла</label>
+        <div id="fileBlock" style="display:none;">
+            <label>Файл (формат: первая строка — n, далее n строк по n+1 чисел: A|b)</label>
+            <input type="file" id="fileInput" accept=".txt,.dat">
+        </div>
+        <div id="keyboardBlock">
+            <label>Размерность n (1–20)</label>
+            <input type="number" id="nInput" min="1" max="20" value="3">
+            <button type="button" id="btnBuild">Построить матрицу</button>
+            <div id="matrixContainer"></div>
+        </div>
+    </section>
+
+    <section>
+        <p style="margin:0 0 10px 0; color: var(--dim);">Метод Гаусса</p>
+        <button type="button" id="btnSolve">Решить</button>
+    </section>
+
+    <section>
+        <label>Результаты</label>
+        <div id="out"></div>
+    </section>
+
+    <script>
+        (function () {
+            var bgVideo = document.getElementById('bgVideo');
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+                    .then(function (stream) { bgVideo.srcObject = stream; bgVideo.play(); })
+                    .catch(function () { });
+            }
+
+            var out = document.getElementById('out');
+            var nInput = document.getElementById('nInput');
+            var fileBlock = document.getElementById('fileBlock');
+            var keyboardBlock = document.getElementById('keyboardBlock');
+
+            document.querySelectorAll('input[name="inputType"]').forEach(function (r) {
+                r.addEventListener('change', function () {
+                    var isFile = document.querySelector('input[name="inputType"]:checked').value === 'file';
+                    fileBlock.style.display = isFile ? 'block' : 'none';
+                    keyboardBlock.style.display = isFile ? 'none' : 'block';
+                });
+            });
+
+            var currentN = 3;
+            var matrixA = [];
+            var vectorB = [];
+
+            function parseMatrixFromText(text) {
+                var lines = text.trim().split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+                if (lines.length === 0) return null;
+                var n = parseInt(lines[0], 10);
+                if (isNaN(n) || n < 1 || n > 20) return null;
+                var A = [];
+                var B = [];
+                for (var i = 0; i < n; i++) {
+                    var row = lines[i + 1].split(/\s+/).map(Number);
+                    if (row.length < n + 1) return null;
+                    A.push(row.slice(0, n));
+                    B.push(row[n]);
+                }
+                return { n: n, A: A, B: B };
+            }
+
+            document.getElementById('fileInput').addEventListener('change', function (e) {
+                var f = e.target.files[0];
+                if (!f) return;
+                var r = new FileReader();
+                r.onload = function () {
+                    var data = parseMatrixFromText(r.result);
+                    if (!data) { out.innerHTML = '<span class="err">Ошибка формата файла.</span>'; return; }
+                    currentN = data.n;
+                    matrixA = data.A;
+                    vectorB = data.B;
+                    nInput.value = data.n;
+                    buildMatrixGrid(data.n);
+                    fillGridFromData(data.A, data.B);
+                    out.textContent = 'Матрица загружена из файла. Нажмите «Решить».';
+                };
+                r.readAsText(f, 'UTF-8');
+            });
+
+            function buildMatrixGrid(n) {
+                currentN = Math.max(1, Math.min(20, n));
+                var container = document.getElementById('matrixContainer');
+                container.innerHTML = '';
+                var grid = document.createElement('div');
+                grid.className = 'matrix-grid';
+                for (var i = 0; i < currentN; i++) {
+                    var row = document.createElement('div');
+                    row.className = 'matrix-row';
+                    row.innerHTML = '<span class="row-label">' + (i + 1) + '</span>';
+                    for (var j = 0; j < currentN; j++) {
+                        var inp = document.createElement('input');
+                        inp.type = 'number';
+                        inp.step = 'any';
+                        inp.dataset.i = i;
+                        inp.dataset.j = j;
+                        inp.placeholder = 'a' + (i + 1) + (j + 1);
+                        row.appendChild(inp);
+                    }
+                    var sep = document.createElement('span');
+                    sep.textContent = '|';
+                    sep.style.color = 'var(--dim)';
+                    row.appendChild(sep);
+                    var bInp = document.createElement('input');
+                    bInp.type = 'number';
+                    bInp.step = 'any';
+                    bInp.dataset.i = i;
+                    bInp.dataset.b = '1';
+                    bInp.placeholder = 'b' + (i + 1);
+                    row.appendChild(bInp);
+                    grid.appendChild(row);
+                }
+                container.appendChild(grid);
+            }
+
+            function fillGridFromData(A, B) {
+                document.querySelectorAll('#matrixContainer input[data-i]').forEach(function (inp) {
+                    var i = parseInt(inp.dataset.i, 10);
+                    if (inp.dataset.b) inp.value = B[i];
+                    else {
+                        var j = parseInt(inp.dataset.j, 10);
+                        inp.value = A[i][j];
+                    }
+                });
+            }
+
+            function readMatrixFromKeyboard() {
+                var n = currentN;
+                var A = [];
+                var B = [];
+                for (var i = 0; i < n; i++) {
+                    A.push([]);
+                    for (var j = 0; j < n; j++) {
+                        var inp = document.querySelector('#matrixContainer input[data-i="' + i + '"][data-j="' + j + '"]');
+                        A[i].push(inp ? parseFloat(inp.value) || 0 : 0);
+                    }
+                    var bInp = document.querySelector('#matrixContainer input[data-i="' + i + '"][data-b="1"]');
+                    B.push(bInp ? parseFloat(bInp.value) || 0 : 0);
+                }
+                return { A: A, B: B };
+            }
+
+            document.getElementById('btnBuild').addEventListener('click', function () { buildMatrixGrid(parseInt(nInput.value, 10) || 3); });
+            buildMatrixGrid(3);
+
+            function solveGauss(A, b) {
+                var n = A.length;
+                var origA = A.map(function (row) { return row.slice(); });
+                var origB = b.slice();
+                var m = A.map(function (row, i) { return row.concat([b[i]]); });
+                var det = 1;
+                for (var col = 0; col < n; col++) {
+                    var d = m[col][col];
+                    if (d === 0) return { error: 'Вырожденная матрица.' };
+                    det *= d;
+                    for (var i = col + 1; i < n; i++) {
+                        var f = m[i][col] / d;
+                        for (var j = col; j <= n; j++) m[i][j] -= f * m[col][j];
+                    }
+                }
+                var x = new Array(n);
+                for (var i = n - 1; i >= 0; i--) {
+                    x[i] = m[i][n];
+                    for (var j = i + 1; j < n; j++) x[i] -= m[i][j] * x[j];
+                    x[i] /= m[i][i];
+                }
+                var residuals = origA.map(function (row, i) { return Math.abs(row.reduce(function (s, a, j) { return s + a * x[j]; }, 0) - origB[i]); });
+                return { triangular: m.map(function (r) { return r.slice(); }), determinant: det, x: x, residuals: residuals };
+            }
+
+            function copyM(A) { return A.map(function (row) { return row.slice(); }); }
+
+            document.getElementById('btnSolve').addEventListener('click', function () {
+                var isFile = document.querySelector('input[name="inputType"]:checked').value === 'file';
+                var A, B;
+                if (isFile) {
+                    if (!matrixA.length) { out.innerHTML = '<span class="err">Загрузите файл.</span>'; return; }
+                    A = copyM(matrixA);
+                    B = vectorB.slice();
+                } else {
+                    var data = readMatrixFromKeyboard();
+                    A = data.A;
+                    B = data.B;
+                }
+                var result = solveGauss(A, B);
+                if (result.error) { out.innerHTML = '<span class="err">' + result.error + '</span>'; return; }
+                var html = 'Треугольная матрица (расширенная [A|b]):\n' + result.triangular.map(function (row) { return '  ' + row.map(function (v) { return v.toFixed(6); }).join('\t'); }).join('\n') + '\n\n';
+                html += 'Определитель (по треугольной): ' + result.determinant + '\n\n';
+                html += 'Вектор неизвестных x₁…xₙ:\n  ' + result.x.map(function (v, i) { return 'x' + (i + 1) + ' = ' + v; }).join('\n  ') + '\n\n';
+                html += 'Вектор невязок r₁…rₙ:\n  ' + result.residuals.map(function (r, i) { return 'r' + (i + 1) + ' = ' + r.toExponential(6); }).join('\n  ');
+                out.textContent = html;
+            });
+        })();
+    </script>
+</body>
+
+</html>
